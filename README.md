@@ -72,7 +72,7 @@ Follow these simple steps to get a local copy up and running:
 
 ### Prerequisites
 
-You only need a modern web browser to run this project! 
+You need a modern web browser and any static file server.
 
 ### Installation
 
@@ -88,9 +88,8 @@ You only need a modern web browser to run this project!
 
 3. **Open in browser**
    ```bash
-   # Simply open index.html in your preferred browser
-   # Or use a local server (recommended):
-   
+   # The songs are loaded with fetch, so use a local server:
+
    # Using Python 3
    python -m http.server 8000
    

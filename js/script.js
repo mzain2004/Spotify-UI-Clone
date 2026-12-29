@@ -1,8 +1,7 @@
-console.log('Lets write JavaScript');
-
 let currentSong = new Audio();
 let songs;
 let currFolder;
+let currentTrack;
 
 function secondsToMinutesSeconds(seconds) {
     if (isNaN(seconds) || seconds < 0) return "00:00";
@@ -11,68 +10,60 @@ function secondsToMinutesSeconds(seconds) {
     return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
+// Each album folder lists its songs in info.json, so any static host works,
+// GitHub Pages included. All paths are relative to index.html.
 async function getSongs(folder) {
     currFolder = folder;
-    // Fetch the index.json or directory listing
-    // Here, you fetch the folder directly and parse the HTML for mp3 links
-    let a = await fetch(`/Spotify-Clone/${folder}/`);
-    let response = await a.text();
-    let div = document.createElement("div");
-    div.innerHTML = response;
-    let as = div.getElementsByTagName("a");
-    songs = [];
+    const response = await fetch(`${folder}/info.json`);
+    const album = await response.json();
+    songs = album.songs;
 
-    for (let index = 0; index < as.length; index++) {
-        const element = as[index];
-        if (element.href.endsWith(".mp3")) {
-            songs.push(element.href.split(`/${folder}/`)[1]);
-        }
-    }
-
-    // Show all the songs in the playlist
-    let songUL = document.querySelector(".songList").getElementsByTagName("ul")[0];
-    songUL.innerHTML = "";
-    for (const song of songs) {
-        songUL.innerHTML += `<li><img class="invert" width="34" src="img/music.svg" alt="">
+    const songUL = document.querySelector(".songList ul");
+    songUL.replaceChildren(...songs.map(song => {
+        const li = document.createElement("li");
+        li.innerHTML = `<img class="invert" width="34" src="img/music.svg" alt="">
             <div class="info">
-                <div>${song.replaceAll("%20", " ")}</div>
-                <div>Harry</div>
+                <div></div>
+                <div></div>
             </div>
             <div class="playnow">
                 <span>Play Now</span>
                 <img class="invert" src="img/play.svg" alt="">
-            </div></li>`;
-    }
-
-    // Attach click events to songs
-    Array.from(document.querySelector(".songList").getElementsByTagName("li")).forEach(e => {
-        e.addEventListener("click", () => {
-            playMusic(e.querySelector(".info").firstElementChild.innerHTML.trim());
-        });
-    });
+            </div>`;
+        const [name, albumName] = li.querySelectorAll(".info div");
+        name.textContent = songTitle(song);
+        albumName.textContent = album.title;
+        li.addEventListener("click", () => playMusic(song));
+        return li;
+    }));
 
     return songs;
 }
 
-const playMusic = (track, pause = false) => {
-    currentSong.src = `/Spotify-Clone/${currFolder}/${track}`;
-    document.querySelector(".songinfo").innerHTML = decodeURI(track);
-    document.querySelector(".songtime").innerHTML = "00:00 / 00:00";
+function songTitle(file) {
+    return file.replace(/\.mp3$/i, "").replaceAll("_", " ");
+}
 
-    currentSong.addEventListener("loadedmetadata", () => {
-        document.querySelector(".songtime").innerHTML =
-            `00:00 / ${secondsToMinutesSeconds(currentSong.duration)}`;
-    });
+const playMusic = (track, pause = false) => {
+    currentTrack = track;
+    currentSong.src = `${currFolder}/${encodeURIComponent(track)}`;
+    document.querySelector(".songinfo").textContent = songTitle(track);
+    document.querySelector(".songtime").textContent = "00:00 / 00:00";
 
     if (!pause) {
-        currentSong.play();
-        play.src = "img/pause.svg";
+        // Browsers may refuse to play before the first click
+        currentSong.play().catch(() => {});
     }
 };
 
+// Plays the song this many places away, if there is one
+function skip(step) {
+    const index = songs.indexOf(currentTrack) + step;
+    if (index >= 0 && index < songs.length) playMusic(songs[index]);
+}
+
 async function displayAlbums() {
-    console.log("displaying albums");
-    let a = await fetch(`/Spotify-Clone/Songs/index.json`);
+    let a = await fetch("Songs/index.json");
     let albums = await a.json();
 
     let cardContainer = document.querySelector(".cardContainer");
@@ -88,7 +79,7 @@ async function displayAlbums() {
                         stroke-linejoin="round" />
                 </svg>
             </div>
-            <img src="/Spotify-Clone/Songs/${folder}/cover.jpg" alt="">
+            <img src="Songs/${folder}/cover.jpg" alt="">
             <h2>${album.title}</h2>
             <p>${album.description}</p>
         </div>`;
@@ -96,7 +87,6 @@ async function displayAlbums() {
 
     Array.from(document.getElementsByClassName("card")).forEach(e => {
         e.addEventListener("click", async item => {
-            console.log("Fetching Songs");
             songs = await getSongs(`Songs/${item.currentTarget.dataset.folder}`);
             playMusic(songs[0]);
         });
@@ -112,24 +102,29 @@ async function main() {
     await displayAlbums();
 
     play.addEventListener("click", () => {
-        if (currentSong.paused) {
-            currentSong.play();
-            play.src = "img/pause.svg";
-        } else {
-            currentSong.pause();
-            play.src = "img/play.svg";
-        }
+        if (currentSong.paused) currentSong.play().catch(() => {});
+        else currentSong.pause();
+    });
+
+    // The button follows the player, whatever started or stopped it
+    currentSong.addEventListener("play", () => { play.src = "img/pause.svg"; });
+    currentSong.addEventListener("pause", () => { play.src = "img/play.svg"; });
+    currentSong.addEventListener("ended", () => skip(1));
+    currentSong.addEventListener("loadedmetadata", () => {
+        document.querySelector(".songtime").textContent =
+            `00:00 / ${secondsToMinutesSeconds(currentSong.duration)}`;
     });
 
     currentSong.addEventListener("timeupdate", () => {
         document.querySelector(".songtime").innerHTML =
             `${secondsToMinutesSeconds(currentSong.currentTime)} / ${secondsToMinutesSeconds(currentSong.duration)}`;
-        document.querySelector(".circle").style.left = (currentSong.currentTime / currentSong.duration) * 100 + "%";
+        const played = currentSong.currentTime / currentSong.duration || 0;
+        document.querySelector(".circle").style.left = played * 100 + "%";
     });
 
     document.querySelector(".seekbar").addEventListener("click", e => {
         if (isNaN(currentSong.duration)) return;
-        let percent = (e.offsetX / e.target.getBoundingClientRect().width) * 100;
+        let percent = ((e.clientX - e.currentTarget.getBoundingClientRect().left) / e.currentTarget.getBoundingClientRect().width) * 100;
         document.querySelector(".circle").style.left = percent + "%";
         currentSong.currentTime = ((currentSong.duration) * percent) / 100;
     });
@@ -142,28 +137,12 @@ async function main() {
         document.querySelector(".left").style.left = "-120%";
     });
 
-    previous.addEventListener("click", () => {
-        currentSong.pause();
-        let index = songs.indexOf(currentSong.src.split("/").slice(-1)[0]);
-        if ((index - 1) >= 0) {
-            playMusic(songs[index - 1]);
-        }
-    });
+    previous.addEventListener("click", () => skip(-1));
+    next.addEventListener("click", () => skip(1));
 
-    next.addEventListener("click", () => {
-        currentSong.pause();
-        let index = songs.indexOf(currentSong.src.split("/").slice(-1)[0]);
-        if ((index + 1) < songs.length) {
-            playMusic(songs[index + 1]);
-        }
-    });
-
-    document.querySelector(".range input").addEventListener("change", (e) => {
+    document.querySelector(".range input").addEventListener("input", (e) => {
         currentSong.volume = parseInt(e.target.value) / 100;
-        if (currentSong.volume > 0) {
-            document.querySelector(".volume>img").src =
-                document.querySelector(".volume>img").src.replace("mute.svg", "volume.svg");
-        }
+        document.querySelector(".volume>img").src = currentSong.volume > 0 ? "img/volume.svg" : "img/mute.svg";
     });
 
     document.querySelector(".volume>img").addEventListener("click", e => {
