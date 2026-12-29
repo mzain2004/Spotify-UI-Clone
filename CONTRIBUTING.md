@@ -54,7 +54,7 @@ git clone https://github.com/YOUR_USERNAME/Spotify-UI-Clone.git
 cd Spotify-UI-Clone
 
 # Open in browser or use a local server
-python -m http.server 8000
+npx http-server -p 8000
 ```
 
 ## 🔄 Pull Request Process

@@ -1,0 +1,8 @@
+{
+  "name": "spotify-ui-clone",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/queue.test.mjs"
+  }
+}
